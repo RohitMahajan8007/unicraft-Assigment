@@ -42,7 +42,6 @@ export function App() {
       setCompanies(companiesRes.companies);
       setSchedules(schedRes.schedules);
     } catch {
-      // Keep existing UI state if refresh transiently fails
     }
   }, []);
 
@@ -79,7 +78,6 @@ export function App() {
               : prev,
           );
         } catch {
-          // Ignore malformed SSE payload
         }
       });
 
@@ -96,11 +94,9 @@ export function App() {
                 }
               : prev,
           );
-          // Fetch full results incrementally so the ResultsTable updates live
           const full = await api.getJob(jobId);
           setActiveJob(full.job);
         } catch {
-          // Ignore transient polling error
         }
       });
 

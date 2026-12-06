@@ -34,7 +34,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
       aria-modal="true"
     >
       <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-2xl">
-        {/* Modal Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 bg-slate-900/90 px-6 py-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -99,7 +98,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
           </div>
         </div>
 
-        {/* Body */}
         <div className="overflow-y-auto p-6">
           {tab === 'raw' ? (
             <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-4 font-mono text-xs text-slate-200">
@@ -107,7 +105,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
             </pre>
           ) : (
             <div className="space-y-5">
-              {/* Level 1: Basic Contact Info */}
               <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
                 <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold tracking-wider text-indigo-300 uppercase">
                   <Mail className="h-3.5 w-3.5" /> Level 1 — Basic Contact Information
@@ -164,7 +161,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
                 )}
               </div>
 
-              {/* Level 2: Enhanced Details */}
               {(company.overview || company.extendedContact || company.leadGen) && (
                 <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
                   <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold tracking-wider text-cyan-300 uppercase">
@@ -240,7 +236,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
                 </div>
               )}
 
-              {/* Level 3: Comprehensive Insights */}
               {(company.technical || company.competitive || company.enrichment) && (
                 <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
                   <h4 className="mb-3 flex items-center gap-2 text-xs font-semibold tracking-wider text-emerald-300 uppercase">
@@ -330,7 +325,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
                 </div>
               )}
 
-              {/* Custom Fields */}
               {company.customFields && Object.keys(company.customFields).length > 0 && (
                 <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
                   <h4 className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wider text-amber-300 uppercase">
@@ -352,7 +346,6 @@ export function CompanyModal({ company, onClose }: CompanyModalProps) {
                 </div>
               )}
 
-              {/* Crawl Metadata */}
               <div className="rounded-xl border border-slate-800 bg-slate-900/30 p-3 text-[11px] text-slate-400">
                 <div>
                   Render: <span className="text-slate-200">{company.metadata.renderMethod}</span> •

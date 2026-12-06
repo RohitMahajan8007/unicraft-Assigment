@@ -20,6 +20,8 @@ const IGNORED_EMAIL_DOMAINS = [
 ];
 
 const IGNORED_EMAIL_EXTENSIONS = /\.(png|jpg|jpeg|gif|svg|webp|css|js|woff2?)$/i;
+const NAV_NOISE_REGEX =
+  /^(pricing|docs|blog|sign in|log in|login|register|sign up|dashboard|start your project|get started|learn more|read more|home|about|contact)$/i;
 
 const INDUSTRY_TAXONOMY = [
   { industry: 'Cloud Computing & Infrastructure', keywords: ['cloud', 'kubernetes', 'iaas', 'paas', 'devops', 'serverless', 'hosting', 'infrastructure'] },
@@ -90,17 +92,18 @@ function parseJsonLd($) {
       if (Array.isArray(parsed)) {
         blocks.push(...parsed);
       } else if (parsed && typeof parsed === 'object') {
-        if (Array.isArray(parsed['@graph'])) {
-          blocks.push(...parsed['@graph']);
-        } else {
-          blocks.push(parsed);
-        }
+        blocks.push(...(Array.isArray(parsed['@graph']) ? parsed['@graph'] : [parsed]));
       }
     } catch {
-      // Ignore invalid JSON-LD blocks
     }
   });
   return blocks;
+}
+
+function findOrgJsonLd($) {
+  return parseJsonLd($).find((b) =>
+    /Organization|Corporation|LocalBusiness|SoftwareApplication/i.test(String(b['@type'] || '')),
+  );
 }
 
 function cleanCompanyName(rawTitle, domain) {
@@ -109,18 +112,9 @@ function cleanCompanyName(rawTitle, domain) {
     return label.charAt(0).toUpperCase() + label.slice(1);
   }
   const firstSegment = rawTitle.split(/\s*[|–—•·:]\s*|\s+-\s+/)[0].trim();
-  const cleaned = firstSegment.length >= 2 && firstSegment.length <= 70 ? firstSegment : rawTitle.trim();
+  const cleaned =
+    firstSegment.length >= 2 && firstSegment.length <= 70 ? firstSegment : rawTitle.trim();
   return cleaned.slice(0, 80);
-}
-
-function isValidCompanyEmail(email) {
-  const lower = email.toLowerCase();
-  if (IGNORED_EMAIL_EXTENSIONS.test(lower)) return false;
-  const domain = lower.split('@')[1] || '';
-  if (IGNORED_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) {
-    return false;
-  }
-  return true;
 }
 
 function extractCleanVisibleText($) {
@@ -139,26 +133,30 @@ function extractSpacedText($el) {
     .trim();
 }
 
+function isValidCompanyEmail(email) {
+  const lower = email.toLowerCase();
+  if (IGNORED_EMAIL_EXTENSIONS.test(lower)) return false;
+  const domain = lower.split('@')[1] || '';
+  return !IGNORED_EMAIL_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
 function isValidPhone(raw) {
   const digits = raw.replace(/\D/g, '');
   if (digits.length < 7 || digits.length > 15) return false;
   if (/^(19|20)\d{6}$/.test(digits)) return false;
-  if (/^0+$/.test(digits) || /(\d)\1{6,}/.test(digits)) return false;
-  return true;
+  return !/^0+$/.test(digits) && !/(\d)\1{6,}/.test(digits);
 }
 
-/**
- * Level 1 (Basic): Company Name, Website URL, Basic Contact Info (emails & phones).
- */
+function readCheerioValue($el, attribute) {
+  const raw = attribute && attribute !== 'text' ? $el.attr(attribute) : $el.text();
+  return raw ? raw.replace(/\s+/g, ' ').trim() : null;
+}
+
 export function extractLevel1(pages) {
   const primary = pages[0];
   const domain = extractRootDomain(primary.url);
   const $primary = cheerio.load(primary.html || '');
-  const jsonLd = parseJsonLd($primary);
-
-  const orgBlock = jsonLd.find((b) =>
-    /Organization|Corporation|LocalBusiness|SoftwareApplication/i.test(String(b['@type'] || '')),
-  );
+  const orgBlock = findOrgJsonLd($primary);
 
   const rawName =
     orgBlock?.name ||
@@ -166,8 +164,6 @@ export function extractLevel1(pages) {
     $primary('meta[name="application-name"]').attr('content') ||
     $primary('title').text() ||
     $primary('h1').first().text();
-
-  const companyName = cleanCompanyName(rawName, domain);
 
   const emails = new Set();
   const phones = new Set();
@@ -197,7 +193,6 @@ export function extractLevel1(pages) {
           try {
             contactPageUrl = new URL(href, page.url).toString();
           } catch {
-            // Ignore malformed href
           }
         }
       });
@@ -205,19 +200,14 @@ export function extractLevel1(pages) {
 
     const visibleText = extractCleanVisibleText($);
     for (const match of visibleText.matchAll(EMAIL_REGEX)) {
-      if (isValidCompanyEmail(match[0])) {
-        emails.add(match[0].toLowerCase());
-      }
+      if (isValidCompanyEmail(match[0])) emails.add(match[0].toLowerCase());
     }
     for (const match of visibleText.matchAll(PHONE_REGEX)) {
       const candidate = match[0].trim();
-      if (isValidPhone(candidate)) {
-        phones.add(candidate);
-      }
+      if (isValidPhone(candidate)) phones.add(candidate);
     }
   }
 
-  // Also grab JSON-LD email/telephone
   if (orgBlock?.email && isValidCompanyEmail(String(orgBlock.email))) {
     emails.add(String(orgBlock.email).toLowerCase());
   }
@@ -226,7 +216,7 @@ export function extractLevel1(pages) {
   }
 
   return {
-    companyName,
+    companyName: cleanCompanyName(rawName, domain),
     websiteUrl: primary.url,
     domain,
     contactInfo: {
@@ -237,16 +227,10 @@ export function extractLevel1(pages) {
   };
 }
 
-/**
- * Level 2 (Medium): Social profiles, physical addresses, overview, products/services, industry.
- */
 export function extractLevel2(pages) {
   const primary = pages[0];
   const $primary = cheerio.load(primary.html || '');
-  const jsonLd = parseJsonLd($primary);
-  const orgBlock = jsonLd.find((b) =>
-    /Organization|Corporation|LocalBusiness/i.test(String(b['@type'] || '')),
-  );
+  const orgBlock = findOrgJsonLd($primary);
 
   const socialLinks = {};
   const addresses = new Set();
@@ -273,8 +257,6 @@ export function extractLevel2(pages) {
     else if (!socialLinks.youtube && lower.includes('youtube.com/')) socialLinks.youtube = href;
   };
 
-  const NAV_NOISE = /^(pricing|docs|blog|sign in|log in|login|register|sign up|dashboard|start your project|get started|learn more|read more|home|about|contact)$/i;
-
   for (const page of pages) {
     const $ = cheerio.load(page.html || '');
     $('a[href]').each((_, el) => assignSocial($(el).attr('href')));
@@ -283,12 +265,15 @@ export function extractLevel2(pages) {
       if (addr.length >= 8 && addr.length <= 180) addresses.add(addr);
     });
 
-    // Extract product/service headings or section items
     $('h2, h3, nav a').each((_, el) => {
       const text = extractSpacedText($(el));
-      if (text.length >= 3 && text.length <= 60 && !NAV_NOISE.test(text) && !/^\d+(\.\d+)?[kKmM]?$/.test(text)) {
-        const href = $(el).attr('href') || '';
-        const ctx = `${page.url} ${href} ${$(el).parent().attr('class') || ''}`.toLowerCase();
+      if (
+        text.length >= 3 &&
+        text.length <= 60 &&
+        !NAV_NOISE_REGEX.test(text) &&
+        !/^\d+(\.\d+)?[kKmM]?$/.test(text)
+      ) {
+        const ctx = `${page.url} ${$(el).attr('href') || ''} ${$(el).parent().attr('class') || ''}`.toLowerCase();
         if (
           ctx.includes('product') ||
           ctx.includes('service') ||
@@ -304,7 +289,6 @@ export function extractLevel2(pages) {
     combinedText += ` ${$('title').text()} ${$('meta[name="description"]').attr('content') || ''} ${extractCleanVisibleText($).slice(0, 6000)}`;
   }
 
-  // JSON-LD social links & address
   if (Array.isArray(orgBlock?.sameAs)) {
     for (const s of orgBlock.sameAs) assignSocial(String(s));
   }
@@ -323,7 +307,6 @@ export function extractLevel2(pages) {
     }
   }
 
-  // Location / HQ extraction from text
   const hqMatch = combinedText.match(
     /(?:headquartered in|based in|offices in|located in)\s+([A-Z][a-zA-Z\s,]{2,40})/i,
   );
@@ -349,9 +332,7 @@ export function extractLevel2(pages) {
     if (y >= 1850 && y <= new Date().getFullYear()) foundedYear = y;
   }
   if (!foundedYear) {
-    const foundedMatch = combinedText.match(
-      /(?:founded in|established in|since)\s+(19\d{2}|20\d{2})/i,
-    );
+    const foundedMatch = combinedText.match(/(?:founded in|established in|since)\s+(19\d{2}|20\d{2})/i);
     if (foundedMatch) foundedYear = Number(foundedMatch[1]);
   }
 
@@ -359,9 +340,6 @@ export function extractLevel2(pages) {
   const matchedIndustries = INDUSTRY_TAXONOMY.filter((entry) =>
     entry.keywords.some((kw) => textLower.includes(kw)),
   ).map((e) => e.industry);
-
-  const operationalStatus =
-    primary.statusCode >= 200 && primary.statusCode < 400 ? 'active' : 'error';
 
   return {
     extendedContact: {
@@ -373,7 +351,7 @@ export function extractLevel2(pages) {
       tagline,
       description,
       foundedYear,
-      operationalStatus,
+      operationalStatus: primary.statusCode >= 200 && primary.statusCode < 400 ? 'active' : 'error',
       httpStatus: primary.statusCode,
     },
     leadGen: {
@@ -384,9 +362,6 @@ export function extractLevel2(pages) {
   };
 }
 
-/**
- * Level 3 (Advanced): Tech stack fingerprinting, current projects, competitors, market positioning & GitHub enrichment.
- */
 export async function extractLevel3(pages, level2Data, enableEnrichment = true) {
   const techMap = new Map();
   const projects = new Set();
@@ -398,9 +373,8 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
   for (const page of pages) {
     combinedHtml += `\n${page.html || ''}`;
     const $ = cheerio.load(page.html || '');
-    combinedText += `\n${$('body').text()}`;
+    combinedText += `\n${extractCleanVisibleText($)}`;
 
-    // Header-based tech detection
     for (const sig of TECH_SIGNATURES) {
       if (sig.headerKey && page.headers) {
         const hdrVal = page.headers[sig.headerKey] || '';
@@ -415,26 +389,19 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
       }
     }
 
-    // Current projects / focus areas from blog, case studies, initiatives, or AI/product sections
-    const isProjectPage = /blog|news|project|case-stud|changelog|research|innovation/i.test(
-      page.url,
-    );
+    const isProjectPage = /blog|news|project|case-stud|changelog|research|innovation/i.test(page.url);
     $('h2, h3, article h2, article h3').each((_, el) => {
       const heading = $(el).text().replace(/\s+/g, ' ').trim();
-      if (heading.length >= 10 && heading.length <= 120) {
-        if (
-          isProjectPage ||
-          /project|initiative|launch|platform|case study|announcing|introducing|ai|cloud/i.test(
-            heading,
-          )
-        ) {
-          projects.add(heading);
-        }
+      if (
+        heading.length >= 10 &&
+        heading.length <= 120 &&
+        (isProjectPage || /project|initiative|launch|platform|case study|announcing|introducing|ai|cloud/i.test(heading))
+      ) {
+        projects.add(heading);
       }
     });
   }
 
-  // HTML / Script / Meta tech fingerprinting
   for (const sig of TECH_SIGNATURES) {
     if (sig.pattern && sig.pattern.test(combinedHtml) && !techMap.has(sig.name)) {
       techMap.set(sig.name, {
@@ -446,7 +413,6 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
     }
   }
 
-  // Focus areas from high-signal keywords
   const focusKeywords = [
     'Cloud Migration',
     'AI & Automation',
@@ -459,11 +425,9 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
   ];
   const lowerText = combinedText.toLowerCase();
   for (const fk of focusKeywords) {
-    const token = fk.toLowerCase().split(' ')[0];
-    if (lowerText.includes(token)) focusAreas.add(fk);
+    if (lowerText.includes(fk.toLowerCase().split(' ')[0])) focusAreas.add(fk);
   }
 
-  // Competitor detection via "alternative to X", "vs X", "compare with X"
   const compPatterns = [
     /(?:alternative to|compared to|compare with|better than|switch from|migrate from)\s+([A-Z][A-Za-z0-9.&-]{2,30})/g,
     /\bvs\.?\s+([A-Z][A-Za-z0-9.&-]{2,25})/g,
@@ -471,16 +435,12 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
   for (const rx of compPatterns) {
     for (const match of combinedText.matchAll(rx)) {
       const candidate = match[1].trim();
-      if (
-        candidate &&
-        !/^(Us|Them|You|Our|Your|The|This|That|More|Other)$/i.test(candidate)
-      ) {
+      if (candidate && !/^(Us|Them|You|Our|Your|The|This|That|More|Other)$/i.test(candidate)) {
         competitors.add(candidate);
       }
     }
   }
 
-  // Market positioning signals
   const positioningSignals = [];
   if (/\benterprise\b|\bfortune 500\b|\bsoc ?2\b|\biso 27001\b/i.test(combinedText)) {
     positioningSignals.push('Enterprise-grade compliance & scale');
@@ -499,7 +459,10 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
   }
 
   let segment = 'Emerging / Niche Specialist';
-  if (positioningSignals.includes('Enterprise-grade compliance & scale') && positioningSignals.includes('Market leader positioning')) {
+  if (
+    positioningSignals.includes('Enterprise-grade compliance & scale') &&
+    positioningSignals.includes('Market leader positioning')
+  ) {
     segment = 'Enterprise Market Leader';
   } else if (positioningSignals.includes('Developer-first / API-centric')) {
     segment = 'Developer-First Challenger';
@@ -509,13 +472,11 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
     segment = 'Enterprise Solution Provider';
   }
 
-  // Optional GitHub Org public API enrichment when GitHub link was found
   let enrichment;
   if (enableEnrichment && level2Data?.extendedContact?.socialLinks?.github) {
     const ghUrl = level2Data.extendedContact.socialLinks.github;
     const match = ghUrl.match(/github\.com\/([A-Za-z0-9_.-]+)/i);
     if (match?.[1]) {
-      const org = match[1];
       try {
         const headers = {
           'User-Agent': 'Unicraft-Company-Scraper/1.0',
@@ -524,7 +485,7 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
         if (process.env.GITHUB_TOKEN) {
           headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
         }
-        const res = await fetch(`https://api.github.com/orgs/${encodeURIComponent(org)}`, {
+        const res = await fetch(`https://api.github.com/orgs/${encodeURIComponent(match[1])}`, {
           headers,
           signal: AbortSignal.timeout(5000),
         });
@@ -543,7 +504,6 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
           };
         }
       } catch {
-        // Enrichment is best-effort
       }
     }
   }
@@ -568,13 +528,8 @@ export async function extractLevel3(pages, level2Data, enableEnrichment = true) 
   };
 }
 
-/**
- * Custom Extraction Rules Engine: evaluates CSS selectors, XPath expressions, and Regex patterns.
- */
 export function evaluateCustomRules(html, customRules = []) {
-  if (!Array.isArray(customRules) || customRules.length === 0) {
-    return undefined;
-  }
+  if (!Array.isArray(customRules) || customRules.length === 0) return undefined;
 
   const results = {};
   const $ = cheerio.load(html || '');
@@ -593,31 +548,18 @@ export function evaluateCustomRules(html, customRules = []) {
         } else if (rule.multiple) {
           const vals = [];
           matches.each((_, el) => {
-            const val =
-              rule.attribute && rule.attribute !== 'text'
-                ? $(el).attr(rule.attribute)
-                : $(el).text();
-            if (val) vals.push(val.replace(/\s+/g, ' ').trim());
+            const val = readCheerioValue($(el), rule.attribute);
+            if (val) vals.push(val);
           });
           results[name] = vals;
         } else {
-          const first = matches.first();
-          const val =
-            rule.attribute && rule.attribute !== 'text'
-              ? first.attr(rule.attribute)
-              : first.text();
-          results[name] = val ? val.replace(/\s+/g, ' ').trim() : null;
+          results[name] = readCheerioValue(matches.first(), rule.attribute);
         }
       } else if (rule.type === 'xpath') {
         if (!xmlDoc) {
-          // Normalize HTML5 void tags & entities to well-formed XML without XHTML namespace
           const xhtml = $.xml() || '<html></html>';
           xmlDoc = new DOMParser({
-            errorHandler: {
-              warning: () => {},
-              error: () => {},
-              fatalError: () => {},
-            },
+            errorHandler: { warning: () => {}, error: () => {}, fatalError: () => {} },
           }).parseFromString(xhtml, 'text/xml');
         }
         const nodes = xpath.select(pattern, xmlDoc);
@@ -650,16 +592,11 @@ export function evaluateCustomRules(html, customRules = []) {
   return results;
 }
 
-/**
- * Runs Level 1 -> Level 2 -> Level 3 + Custom Rules extraction over crawled pages for a single company.
- */
 export async function extractCompanyProfile(pages, config) {
   const level = Number(config?.level || 3);
-  const level1 = extractLevel1(pages);
-
   const profile = {
     id: crypto.randomUUID(),
-    ...level1,
+    ...extractLevel1(pages),
     metadata: {
       scrapedAt: new Date().toISOString(),
       renderMethod: pages[0].renderMethod || 'static',
@@ -679,16 +616,10 @@ export async function extractCompanyProfile(pages, config) {
   }
 
   if (level >= 3) {
-    const level3Data = await extractLevel3(
-      pages,
-      level2Data,
-      config?.enableEnrichment !== false,
-    );
+    const level3Data = await extractLevel3(pages, level2Data, config?.enableEnrichment !== false);
     profile.technical = level3Data.technical;
     profile.competitive = level3Data.competitive;
-    if (level3Data.enrichment) {
-      profile.enrichment = level3Data.enrichment;
-    }
+    if (level3Data.enrichment) profile.enrichment = level3Data.enrichment;
   }
 
   if (Array.isArray(config?.customRules) && config.customRules.length > 0) {

@@ -22,15 +22,15 @@ function loadLocalStore() {
   if (storeLoaded) return;
   storeLoaded = true;
   try {
-    if (fs.existsSync(STORE_FILE)) {
-      const raw = fs.readFileSync(STORE_FILE, 'utf8');
-      const parsed = JSON.parse(raw);
-      memoryStore.jobs = Array.isArray(parsed.jobs) ? parsed.jobs : [];
-      memoryStore.schedules = Array.isArray(parsed.schedules) ? parsed.schedules : [];
-      memoryStore.companies = Array.isArray(parsed.companies) ? parsed.companies : [];
-    }
+    if (!fs.existsSync(STORE_FILE)) return;
+    const parsed = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'));
+    memoryStore.jobs = Array.isArray(parsed.jobs) ? parsed.jobs : [];
+    memoryStore.schedules = Array.isArray(parsed.schedules) ? parsed.schedules : [];
+    memoryStore.companies = Array.isArray(parsed.companies) ? parsed.companies : [];
   } catch {
-    // Start with clean store if JSON is corrupted
+    memoryStore.jobs = [];
+    memoryStore.schedules = [];
+    memoryStore.companies = [];
   }
 }
 
@@ -40,21 +40,42 @@ function persistLocalStore() {
     fs.writeFileSync(tmpFile, JSON.stringify(memoryStore, null, 2), 'utf8');
     fs.renameSync(tmpFile, STORE_FILE);
   } catch {
-    // Ignore write failures in read-only test environments
   }
+}
+
+function upsertLocalItem(collectionName, item) {
+  loadLocalStore();
+  const list = memoryStore[collectionName];
+  const idx = list.findIndex((entry) => entry.id === item.id);
+  const copy = structuredClone(item);
+  if (idx >= 0) {
+    list[idx] = copy;
+  } else {
+    list.unshift(copy);
+  }
+  persistLocalStore();
+  return item;
+}
+
+function deleteLocalItem(collectionName, id) {
+  loadLocalStore();
+  const before = memoryStore[collectionName].length;
+  memoryStore[collectionName] = memoryStore[collectionName].filter((entry) => entry.id !== id);
+  persistLocalStore();
+  return memoryStore[collectionName].length < before;
+}
+
+function sortByCreatedDesc(items) {
+  return [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export const storage = {
   async listJobs() {
     if (isMongoConnected()) {
-      return ScrapeJobModel.find({}, { logs: { $slice: -50 } })
-        .sort({ createdAt: -1 })
-        .lean();
+      return ScrapeJobModel.find({}, { logs: { $slice: -50 } }).sort({ createdAt: -1 }).lean();
     }
     loadLocalStore();
-    return [...memoryStore.jobs].sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    );
+    return sortByCreatedDesc(memoryStore.jobs);
   },
 
   async getJob(id) {
@@ -67,21 +88,10 @@ export const storage = {
 
   async saveJob(job) {
     if (isMongoConnected()) {
-      await ScrapeJobModel.findOneAndUpdate({ id: job.id }, job, {
-        upsert: true,
-        new: true,
-      });
+      await ScrapeJobModel.findOneAndUpdate({ id: job.id }, job, { upsert: true, new: true });
       return job;
     }
-    loadLocalStore();
-    const idx = memoryStore.jobs.findIndex((j) => j.id === job.id);
-    if (idx >= 0) {
-      memoryStore.jobs[idx] = structuredClone(job);
-    } else {
-      memoryStore.jobs.unshift(structuredClone(job));
-    }
-    persistLocalStore();
-    return job;
+    return upsertLocalItem('jobs', job);
   },
 
   async deleteJob(id) {
@@ -90,12 +100,12 @@ export const storage = {
       await CompanyProfileModel.deleteMany({ jobId: id });
       return res.deletedCount > 0;
     }
-    loadLocalStore();
-    const before = memoryStore.jobs.length;
-    memoryStore.jobs = memoryStore.jobs.filter((j) => j.id !== id);
-    memoryStore.companies = memoryStore.companies.filter((c) => c.jobId !== id);
-    persistLocalStore();
-    return memoryStore.jobs.length < before;
+    const deleted = deleteLocalItem('jobs', id);
+    if (deleted) {
+      memoryStore.companies = memoryStore.companies.filter((c) => c.jobId !== id);
+      persistLocalStore();
+    }
+    return deleted;
   },
 
   async saveCompanies(jobId, companies) {
@@ -103,32 +113,19 @@ export const storage = {
     const docs = companies.map((c) => ({ ...c, jobId }));
     if (isMongoConnected()) {
       for (const doc of docs) {
-        await CompanyProfileModel.findOneAndUpdate({ id: doc.id }, doc, {
-          upsert: true,
-        });
+        await CompanyProfileModel.findOneAndUpdate({ id: doc.id }, doc, { upsert: true });
       }
       return;
     }
-    loadLocalStore();
     for (const doc of docs) {
-      const idx = memoryStore.companies.findIndex((c) => c.id === doc.id);
-      if (idx >= 0) {
-        memoryStore.companies[idx] = structuredClone(doc);
-      } else {
-        memoryStore.companies.unshift(structuredClone(doc));
-      }
+      upsertLocalItem('companies', doc);
     }
-    persistLocalStore();
   },
 
   async listCompanies(filters = {}) {
-    let items;
-    if (isMongoConnected()) {
-      items = await CompanyProfileModel.find({}).lean();
-    } else {
-      loadLocalStore();
-      items = [...memoryStore.companies];
-    }
+    const items = isMongoConnected()
+      ? await CompanyProfileModel.find({}).lean()
+      : (loadLocalStore(), [...memoryStore.companies]);
 
     const q = (filters.search || '').trim().toLowerCase();
     const industry = (filters.industry || '').trim().toLowerCase();
@@ -151,14 +148,9 @@ export const storage = {
           .toLowerCase();
         if (!hay.includes(q)) return false;
       }
-      if (industry) {
-        const ind = (c.leadGen?.industry || '').toLowerCase();
-        if (!ind.includes(industry)) return false;
-      }
+      if (industry && !(c.leadGen?.industry || '').toLowerCase().includes(industry)) return false;
       if (tech) {
-        const stack = (c.technical?.techStack || [])
-          .map((t) => t.name.toLowerCase())
-          .join(' ');
+        const stack = (c.technical?.techStack || []).map((t) => t.name.toLowerCase()).join(' ');
         if (!stack.includes(tech)) return false;
       }
       return true;
@@ -170,9 +162,7 @@ export const storage = {
       return ScheduleModel.find({}).sort({ createdAt: -1 }).lean();
     }
     loadLocalStore();
-    return [...memoryStore.schedules].sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    );
+    return sortByCreatedDesc(memoryStore.schedules);
   },
 
   async getSchedule(id) {
@@ -191,15 +181,7 @@ export const storage = {
       });
       return schedule;
     }
-    loadLocalStore();
-    const idx = memoryStore.schedules.findIndex((s) => s.id === schedule.id);
-    if (idx >= 0) {
-      memoryStore.schedules[idx] = structuredClone(schedule);
-    } else {
-      memoryStore.schedules.unshift(structuredClone(schedule));
-    }
-    persistLocalStore();
-    return schedule;
+    return upsertLocalItem('schedules', schedule);
   },
 
   async deleteSchedule(id) {
@@ -207,11 +189,7 @@ export const storage = {
       const res = await ScheduleModel.deleteOne({ id });
       return res.deletedCount > 0;
     }
-    loadLocalStore();
-    const before = memoryStore.schedules.length;
-    memoryStore.schedules = memoryStore.schedules.filter((s) => s.id !== id);
-    persistLocalStore();
-    return memoryStore.schedules.length < before;
+    return deleteLocalItem('schedules', id);
   },
 
   clearMemoryForTests() {

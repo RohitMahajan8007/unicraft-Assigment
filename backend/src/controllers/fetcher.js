@@ -21,7 +21,6 @@ function findBrowserExecutable() {
         return candidate;
       }
     } catch {
-      // Ignore permission errors checking candidate paths
     }
   }
   return undefined;
@@ -34,10 +33,8 @@ function isSpaOrBlockedShell(html, statusCode) {
   const textLen = $('body').text().replace(/\s+/g, ' ').trim().length;
   const hasRootMount =
     $('#root').length > 0 || $('#app').length > 0 || $('#__next').length > 0;
-  // Typical unhydrated React/Vue/Next shell with almost no visible text
   if (hasRootMount && textLen < 120) return true;
-  if (textLen < 80 && $('script').length > 2) return true;
-  return false;
+  return textLen < 80 && $('script').length > 2;
 }
 
 export async function fetchStaticPage(url, options = {}) {
@@ -81,7 +78,6 @@ export async function fetchStaticPage(url, options = {}) {
       }
 
       const response = await fetch(url, fetchOptions);
-      const contentType = response.headers.get('content-type') || '';
       const html = await response.text();
       const headersObj = {};
       response.headers.forEach((value, key) => {
@@ -91,7 +87,7 @@ export async function fetchStaticPage(url, options = {}) {
       return {
         url: response.url || url,
         statusCode: response.status,
-        contentType,
+        contentType: response.headers.get('content-type') || '',
         headers: headersObj,
         html,
         renderMethod: 'static',
@@ -141,12 +137,8 @@ export async function fetchDynamicPage(url, options = {}) {
       headless: true,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
     };
-    if (executablePath) {
-      launchOpts.executablePath = executablePath;
-    }
-    if (activeProxy) {
-      launchOpts.proxy = { server: activeProxy };
-    }
+    if (executablePath) launchOpts.executablePath = executablePath;
+    if (activeProxy) launchOpts.proxy = { server: activeProxy };
 
     browser = await chromium.launch(launchOpts);
     const context = await browser.newContext({
@@ -165,7 +157,6 @@ export async function fetchDynamicPage(url, options = {}) {
       timeout: timeoutMs,
     });
 
-    // Wait briefly for JS hydration and optional selector
     await page
       .waitForLoadState('networkidle', { timeout: Math.min(6000, timeoutMs) })
       .catch(() => {});
@@ -198,9 +189,6 @@ export async function fetchDynamicPage(url, options = {}) {
   }
 }
 
-/**
- * Fetches a page using static, dynamic, or auto (static with Playwright fallback for SPAs).
- */
 export async function fetchPage(url, options = {}) {
   const mode = options.renderMode || 'auto';
 
@@ -213,7 +201,6 @@ export async function fetchPage(url, options = {}) {
     return staticRes;
   }
 
-  // Auto mode: upgrade to headless browser when page is SPA shell or soft-blocked
   if (isSpaOrBlockedShell(staticRes.html, staticRes.statusCode)) {
     try {
       const dynamicRes = await fetchDynamicPage(url, options);
@@ -221,7 +208,6 @@ export async function fetchPage(url, options = {}) {
         return dynamicRes;
       }
     } catch {
-      // Keep static result if headless browser is unavailable in this environment
     }
   }
 

@@ -16,6 +16,19 @@ import { companiesToCsv, companiesToJson } from './exporter.js';
 export const jobEvents = new EventEmitter();
 const cancelledJobIds = new Set();
 
+export function parseStringList(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(/[\n,]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 export function normalizeScraperConfig(raw = {}) {
   const inputType = raw.inputType === 'query' ? 'query' : 'urls';
   const level = [1, 2, 3].includes(Number(raw.level)) ? Number(raw.level) : 3;
@@ -23,28 +36,10 @@ export function normalizeScraperConfig(raw = {}) {
     ? raw.renderMode
     : 'auto';
 
-  const seedUrls = Array.isArray(raw.seedUrls)
-    ? raw.seedUrls.map((u) => String(u).trim()).filter(Boolean)
-    : typeof raw.seedUrls === 'string'
-      ? raw.seedUrls
-          .split(/[\n,]+/)
-          .map((u) => u.trim())
-          .filter(Boolean)
-      : [];
-
-  const proxies = Array.isArray(raw.proxies)
-    ? raw.proxies.map((p) => String(p).trim()).filter(Boolean)
-    : typeof raw.proxies === 'string'
-      ? raw.proxies
-          .split(/[\n,]+/)
-          .map((p) => p.trim())
-          .filter(Boolean)
-      : [];
-
   return {
     inputType,
     query: typeof raw.query === 'string' ? raw.query.trim() : '',
-    seedUrls,
+    seedUrls: parseStringList(raw.seedUrls),
     level,
     renderMode,
     maxCompanies: Math.min(50, Math.max(1, Number(raw.maxCompanies) || 10)),
@@ -53,10 +48,32 @@ export function normalizeScraperConfig(raw = {}) {
     delayMs: Math.min(10000, Math.max(0, Number(raw.delayMs ?? 600))),
     concurrency: Math.min(5, Math.max(1, Number(raw.concurrency ?? 2))),
     timeoutMs: Math.min(45000, Math.max(3000, Number(raw.timeoutMs ?? 15000))),
-    proxies,
+    proxies: parseStringList(raw.proxies),
     enableEnrichment: raw.enableEnrichment !== false,
     customRules: Array.isArray(raw.customRules) ? raw.customRules : [],
   };
+}
+
+export function validateScraperConfig(config) {
+  if (config.inputType === 'query' && !config.query) {
+    return 'Search query is required when inputType is "query".';
+  }
+  if (config.inputType === 'urls' && config.seedUrls.length === 0) {
+    return 'At least one seed URL is required when inputType is "urls".';
+  }
+  return null;
+}
+
+function sendExportResponse(res, companies, format, filenameBase) {
+  const fmt = String(format || 'json').toLowerCase();
+  if (fmt === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filenameBase}.csv"`);
+    return res.send(companiesToCsv(companies));
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filenameBase}.json"`);
+  return res.send(companiesToJson(companies));
 }
 
 function appendJobLog(job, level, message, url) {
@@ -92,9 +109,6 @@ async function runWithConcurrency(items, concurrency, worker) {
   await Promise.all(workers);
 }
 
-/**
- * Core job execution pipeline: discovery -> fetch -> internal crawl -> Level 1-3 extraction -> persistence.
- */
 export async function executeScrapeJob(job) {
   const config = job.config;
   const rateLimiter = new RateLimiter(config.delayMs, config.proxies);
@@ -153,7 +167,8 @@ export async function executeScrapeJob(job) {
       }
     }
 
-    job.stats.totalTargets = targetUrls.length + job.errors.filter((e) => e.stage === 'validation').length;
+    job.stats.totalTargets =
+      targetUrls.length + job.errors.filter((e) => e.stage === 'validation').length;
     appendJobLog(job, 'info', `Queued ${targetUrls.length} target website(s) for extraction.`);
     await storage.saveJob(job);
     emitJobUpdate(job);
@@ -162,7 +177,7 @@ export async function executeScrapeJob(job) {
       if (cancelledJobIds.has(job.id)) return;
 
       try {
-        appendJobLog(job, 'info', `Fetching homepage`, targetUrl);
+        appendJobLog(job, 'info', 'Fetching homepage', targetUrl);
         const homepage = await fetchPage(targetUrl, {
           renderMode: config.renderMode,
           rateLimiter,
@@ -205,12 +220,7 @@ export async function executeScrapeJob(job) {
                 pages.push(subPage);
               }
             } catch (subErr) {
-              appendJobLog(
-                job,
-                'warn',
-                `Skipped internal page (${subErr.message})`,
-                intUrl,
-              );
+              appendJobLog(job, 'warn', `Skipped internal page (${subErr.message})`, intUrl);
             }
           }
         }
@@ -318,7 +328,6 @@ export async function startScrapeJob(rawConfig, options = {}) {
     return executeScrapeJob(job);
   }
 
-  // Launch asynchronously in background so API returns immediately and streams progress via SSE
   setImmediate(() => {
     executeScrapeJob(job).catch((err) => {
       console.error(`[Job ${job.id}] Unhandled runner error:`, err);
@@ -328,18 +337,9 @@ export async function startScrapeJob(rawConfig, options = {}) {
   return job;
 }
 
-// --- Express HTTP Handlers ---
-
 export async function validateUrlsHandler(req, res) {
   const { urls, checkReachability = true, timeoutMs = 8000 } = req.body || {};
-  const list = Array.isArray(urls)
-    ? urls
-    : typeof urls === 'string'
-      ? urls
-          .split(/[\n,]+/)
-          .map((u) => u.trim())
-          .filter(Boolean)
-      : [];
+  const list = parseStringList(urls);
 
   if (list.length === 0) {
     return res.status(400).json({ error: 'Provide at least one URL to validate.' });
@@ -347,16 +347,19 @@ export async function validateUrlsHandler(req, res) {
 
   const bounded = list.slice(0, 25);
   const results = await Promise.all(
-    bounded.map((raw) =>
-      checkReachability
-        ? checkUrlReachability(raw, Math.min(12000, Number(timeoutMs) || 8000))
-        : Promise.resolve({
-            raw,
-            ...normalizeAndValidateUrl(raw),
-            validFormat: normalizeAndValidateUrl(raw).valid,
-            reachable: false,
-          }),
-    ),
+    bounded.map((raw) => {
+      if (checkReachability) {
+        return checkUrlReachability(raw, Math.min(12000, Number(timeoutMs) || 8000));
+      }
+      const parsed = normalizeAndValidateUrl(raw);
+      return Promise.resolve({
+        raw,
+        normalizedUrl: parsed.normalizedUrl,
+        validFormat: parsed.valid,
+        reachable: false,
+        error: parsed.error,
+      });
+    }),
   );
 
   return res.json({ results });
@@ -364,11 +367,9 @@ export async function validateUrlsHandler(req, res) {
 
 export async function createJobHandler(req, res) {
   const config = normalizeScraperConfig(req.body || {});
-  if (config.inputType === 'query' && !config.query) {
-    return res.status(400).json({ error: 'Search query is required when inputType is "query".' });
-  }
-  if (config.inputType === 'urls' && config.seedUrls.length === 0) {
-    return res.status(400).json({ error: 'At least one seed URL is required when inputType is "urls".' });
+  const validationError = validateScraperConfig(config);
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
   }
 
   const job = await startScrapeJob(config, { name: req.body?.name });
@@ -395,18 +396,14 @@ export async function listJobsHandler(_req, res) {
 
 export async function getJobHandler(req, res) {
   const job = await storage.getJob(req.params.id);
-  if (!job) {
-    return res.status(404).json({ error: 'Job not found' });
-  }
+  if (!job) return res.status(404).json({ error: 'Job not found' });
   return res.json({ job });
 }
 
 export async function cancelJobHandler(req, res) {
   const job = await storage.getJob(req.params.id);
-  if (!job) {
-    return res.status(404).json({ error: 'Job not found' });
-  }
-  if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+  if (['completed', 'failed', 'cancelled'].includes(job.status)) {
     return res.json({ job, message: `Job is already ${job.status}` });
   }
   cancelledJobIds.add(job.id);
@@ -416,17 +413,13 @@ export async function cancelJobHandler(req, res) {
 export async function deleteJobHandler(req, res) {
   cancelledJobIds.add(req.params.id);
   const deleted = await storage.deleteJob(req.params.id);
-  if (!deleted) {
-    return res.status(404).json({ error: 'Job not found' });
-  }
+  if (!deleted) return res.status(404).json({ error: 'Job not found' });
   return res.json({ deleted: true });
 }
 
 export async function streamJobHandler(req, res) {
   const job = await storage.getJob(req.params.id);
-  if (!job) {
-    return res.status(404).json({ error: 'Job not found' });
-  }
+  if (!job) return res.status(404).json({ error: 'Job not found' });
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -471,60 +464,27 @@ export async function streamJobHandler(req, res) {
 
 export async function exportJobHandler(req, res) {
   const job = await storage.getJob(req.params.id);
-  if (!job) {
-    return res.status(404).json({ error: 'Job not found' });
-  }
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+  return sendExportResponse(res, job.results || [], req.query.format, `companies-${job.id.slice(0, 8)}`);
+}
 
-  const format = String(req.query.format || 'json').toLowerCase();
-  const safeName = job.id.slice(0, 8);
-
-  if (format === 'csv') {
-    const csv = companiesToCsv(job.results || []);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="companies-${safeName}.csv"`,
-    );
-    return res.send(csv);
-  }
-
-  const json = companiesToJson(job.results || []);
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader(
-    'Content-Disposition',
-    `attachment; filename="companies-${safeName}.json"`,
-  );
-  return res.send(json);
+function companyFiltersFromQuery(query) {
+  return {
+    search: query.search,
+    industry: query.industry,
+    tech: query.tech,
+    jobId: query.jobId,
+  };
 }
 
 export async function listCompaniesHandler(req, res) {
-  const companies = await storage.listCompanies({
-    search: req.query.search,
-    industry: req.query.industry,
-    tech: req.query.tech,
-    jobId: req.query.jobId,
-  });
+  const companies = await storage.listCompanies(companyFiltersFromQuery(req.query));
   return res.json({ companies, total: companies.length });
 }
 
 export async function exportCompaniesHandler(req, res) {
-  const companies = await storage.listCompanies({
-    search: req.query.search,
-    industry: req.query.industry,
-    tech: req.query.tech,
-    jobId: req.query.jobId,
-  });
-  const format = String(req.query.format || 'json').toLowerCase();
-
-  if (format === 'csv') {
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="companies-export.csv"');
-    return res.send(companiesToCsv(companies));
-  }
-
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="companies-export.json"');
-  return res.send(companiesToJson(companies));
+  const companies = await storage.listCompanies(companyFiltersFromQuery(req.query));
+  return sendExportResponse(res, companies, req.query.format, 'companies-export');
 }
 
 export function getRecentLogsHandler(req, res) {

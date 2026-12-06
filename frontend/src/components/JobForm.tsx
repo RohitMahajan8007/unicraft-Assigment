@@ -13,7 +13,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, parseListText } from '../api/client';
 import type {
   CustomRule,
   ExtractionLevel,
@@ -56,14 +56,8 @@ export function JobForm({ onStartJob, isSubmitting }: JobFormProps) {
   const [validationResults, setValidationResults] = useState<UrlValidationResult[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const parseSeedUrls = () =>
-    seedUrlsText
-      .split(/[\n,]+/)
-      .map((u) => u.trim())
-      .filter(Boolean);
-
   const handleValidateUrls = async () => {
-    const urls = parseSeedUrls();
+    const urls = parseListText(seedUrlsText);
     if (urls.length === 0) {
       setFormError('Enter at least one seed URL before validating.');
       return;
@@ -99,7 +93,7 @@ export function JobForm({ onStartJob, isSubmitting }: JobFormProps) {
     e.preventDefault();
     setFormError(null);
 
-    const seedUrls = parseSeedUrls();
+    const seedUrls = parseListText(seedUrlsText);
     if (inputType === 'query' && !query.trim()) {
       setFormError('Please enter a search query.');
       return;
@@ -110,10 +104,7 @@ export function JobForm({ onStartJob, isSubmitting }: JobFormProps) {
     }
 
     const cleanRules = customRules.filter((r) => r.name.trim() && r.pattern.trim());
-    const proxies = proxiesText
-      .split(/[\n,]+/)
-      .map((p) => p.trim())
-      .filter(Boolean);
+    const proxies = parseListText(proxiesText);
 
     try {
       await onStartJob({
@@ -337,7 +328,6 @@ export function JobForm({ onStartJob, isSubmitting }: JobFormProps) {
         </div>
       </div>
 
-      {/* Advanced & Optional Enhancements Toggle */}
       <div className="mt-4 border-t border-slate-800 pt-3">
         <button
           type="button"
@@ -482,7 +472,6 @@ export function JobForm({ onStartJob, isSubmitting }: JobFormProps) {
               </div>
             </div>
 
-            {/* Custom CSS / XPath / Regex Extraction Rules */}
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-medium text-slate-300">

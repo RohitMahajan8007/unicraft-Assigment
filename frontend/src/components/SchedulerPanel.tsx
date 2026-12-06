@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CalendarClock, Pause, Play, Plus, Trash2, Zap } from 'lucide-react';
+import { parseListText } from '../api/client';
 import type { ExtractionLevel, ScheduledJob, ScraperConfig } from '../types/scraper';
 
 interface SchedulerPanelProps {
@@ -46,13 +47,7 @@ export function SchedulerPanel({
 
     setSubmitting(true);
     try {
-      const seedUrls =
-        inputType === 'urls'
-          ? targetText
-              .split(/[\n,]+/)
-              .map((u) => u.trim())
-              .filter(Boolean)
-          : undefined;
+      const seedUrls = inputType === 'urls' ? parseListText(targetText) : undefined;
 
       await onCreateSchedule({
         name: name.trim() || `Scheduled Scrape (${cronExpression})`,

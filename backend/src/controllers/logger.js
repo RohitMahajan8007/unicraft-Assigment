@@ -22,16 +22,16 @@ class ScraperLogger extends EventEmitter {
     try {
       fs.appendFileSync(LOG_FILE, `${JSON.stringify(entry)}\n`, 'utf8');
     } catch {
-      // Do not fail job execution if disk logging is restricted
     }
 
     const prefix = `[${entry.timestamp}] [${level.toUpperCase()}] [job:${String(jobId).slice(0, 8)}]`;
+    const suffix = url ? ` (${url})` : '';
     if (level === 'error') {
-      console.error(`${prefix} ${message}${url ? ` (${url})` : ''}`);
+      console.error(`${prefix} ${message}${suffix}`);
     } else if (level === 'warn') {
-      console.warn(`${prefix} ${message}${url ? ` (${url})` : ''}`);
+      console.warn(`${prefix} ${message}${suffix}`);
     } else {
-      console.log(`${prefix} ${message}${url ? ` (${url})` : ''}`);
+      console.log(`${prefix} ${message}${suffix}`);
     }
 
     this.emit('log', entry);
@@ -58,11 +58,7 @@ class ScraperLogger extends EventEmitter {
   readRecentLogs(limit = 100) {
     try {
       if (!fs.existsSync(LOG_FILE)) return [];
-      const lines = fs
-        .readFileSync(LOG_FILE, 'utf8')
-        .trim()
-        .split('\n')
-        .filter(Boolean);
+      const lines = fs.readFileSync(LOG_FILE, 'utf8').trim().split('\n').filter(Boolean);
       return lines
         .slice(-limit)
         .reverse()

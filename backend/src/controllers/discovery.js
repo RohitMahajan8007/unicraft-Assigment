@@ -68,31 +68,22 @@ const RELEVANT_PAGE_KEYWORDS = [
 function unwrapRedirectUrl(rawHref) {
   if (!rawHref) return null;
   try {
-    // DuckDuckGo wraps URLs in //duckduckgo.com/l/?uddg=...
     if (rawHref.includes('uddg=')) {
       const fixed = rawHref.startsWith('//') ? `https:${rawHref}` : rawHref;
       const parsed = new URL(fixed);
       const target = parsed.searchParams.get('uddg');
       if (target) return decodeURIComponent(target);
     }
-    if (rawHref.startsWith('//')) {
-      return `https:${rawHref}`;
-    }
-    return rawHref;
+    return rawHref.startsWith('//') ? `https:${rawHref}` : rawHref;
   } catch {
     return rawHref;
   }
 }
 
 export function isLikelyAggregator(urlString) {
-  const domain = extractRootDomain(urlString);
-  return AGGREGATOR_DOMAINS.has(domain);
+  return AGGREGATOR_DOMAINS.has(extractRootDomain(urlString));
 }
 
-/**
- * Discovers candidate company URLs from a natural-language search query.
- * Supports optional SERPAPI_KEY and built-in DuckDuckGo HTML + Bing fallback.
- */
 export async function discoverUrlsFromQuery(query, options = {}) {
   const {
     maxCompanies = 10,
@@ -102,23 +93,20 @@ export async function discoverUrlsFromQuery(query, options = {}) {
     onLog,
   } = options;
 
-  const discovered = new Map(); // domain -> homepageUrl
+  const discovered = new Map();
   const warnings = [];
 
   const addCandidate = (rawUrl) => {
     const unwrapped = unwrapRedirectUrl(rawUrl);
     if (!unwrapped) return;
     const check = normalizeAndValidateUrl(unwrapped);
-    if (!check.valid || !check.normalizedUrl) return;
+    if (!check.valid || !check.normalizedUrl || isLikelyAggregator(check.normalizedUrl)) return;
     const domain = extractRootDomain(check.normalizedUrl);
-    if (isLikelyAggregator(check.normalizedUrl)) return;
     if (!discovered.has(domain)) {
-      const origin = new URL(check.normalizedUrl).origin;
-      discovered.set(domain, origin);
+      discovered.set(domain, new URL(check.normalizedUrl).origin);
     }
   };
 
-  // 1. Optional SerpAPI if user supplied key
   if (process.env.SERPAPI_KEY) {
     try {
       const apiUrl = `https://serpapi.com/search.json?q=${encodeURIComponent(query)}&num=${Math.min(20, maxCompanies * 2)}&api_key=${encodeURIComponent(process.env.SERPAPI_KEY)}`;
@@ -135,32 +123,24 @@ export async function discoverUrlsFromQuery(query, options = {}) {
     }
   }
 
-  // 2. Built-in DuckDuckGo HTML search with pagination
   if (discovered.size < maxCompanies) {
     try {
       let nextParams = new URLSearchParams({ q: query });
       for (let pageIdx = 0; pageIdx < maxPaginationPages; pageIdx += 1) {
         const searchUrl = `https://html.duckduckgo.com/html/?${nextParams.toString()}`;
         onLog?.('info', `Searching DuckDuckGo (page ${pageIdx + 1}) for "${query}"`, searchUrl);
-        const page = await fetchStaticPage(searchUrl, {
-          rateLimiter,
-          timeoutMs,
-          retries: 1,
-        });
+        const page = await fetchStaticPage(searchUrl, { rateLimiter, timeoutMs, retries: 1 });
         const $ = cheerio.load(page.html);
-        const anchors = $('a.result__a, a.result__url, .results a[href]');
-        anchors.each((_, el) => {
+
+        $('a.result__a, a.result__url, .results a[href]').each((_, el) => {
           const href = $(el).attr('href');
-          if (href && !href.startsWith('/')) {
-            addCandidate(href);
-          } else if (href && href.includes('uddg=')) {
+          if (href && (!href.startsWith('/') || href.includes('uddg='))) {
             addCandidate(href);
           }
         });
 
         if (discovered.size >= maxCompanies) break;
 
-        // Check DuckDuckGo "Next" pagination form inputs
         const nextForm = $('form').filter((_, form) =>
           $(form).find('input[value="Next"]').length > 0,
         );
@@ -180,18 +160,12 @@ export async function discoverUrlsFromQuery(query, options = {}) {
     }
   }
 
-  // 3. Bing HTML fallback if still short
   if (discovered.size < maxCompanies) {
     try {
       for (let pageIdx = 0; pageIdx < maxPaginationPages; pageIdx += 1) {
-        const first = pageIdx * 10 + 1;
-        const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}&first=${first}`;
+        const bingUrl = `https://www.bing.com/search?q=${encodeURIComponent(query)}&first=${pageIdx * 10 + 1}`;
         onLog?.('info', `Searching Bing (page ${pageIdx + 1}) for "${query}"`, bingUrl);
-        const page = await fetchStaticPage(bingUrl, {
-          rateLimiter,
-          timeoutMs,
-          retries: 1,
-        });
+        const page = await fetchStaticPage(bingUrl, { rateLimiter, timeoutMs, retries: 1 });
         const $ = cheerio.load(page.html);
         $('li.b_algo h2 a, .b_algo a[href^="http"]').each((_, el) => {
           addCandidate($(el).attr('href'));
@@ -209,9 +183,6 @@ export async function discoverUrlsFromQuery(query, options = {}) {
   };
 }
 
-/**
- * Discovers paginated links on a directory/listing page and extracts outbound company links if applicable.
- */
 export async function discoverFromSeedUrls(seedUrls, options = {}) {
   const {
     maxCompanies = 20,
@@ -241,24 +212,18 @@ export async function discoverFromSeedUrls(seedUrls, options = {}) {
     const seedUrl = check.normalizedUrl;
     const seedDomain = extractRootDomain(seedUrl);
 
-    // If user passed an aggregator/directory URL, crawl pagination & extract company links
     if (isLikelyAggregator(seedUrl) && maxPaginationPages > 1) {
       let currentUrl = seedUrl;
       for (let p = 0; p < maxPaginationPages && currentUrl; p += 1) {
         try {
           onLog?.('info', `Crawling directory page ${p + 1}`, currentUrl);
-          const page = await fetchPage(currentUrl, {
-            rateLimiter,
-            timeoutMs,
-            renderMode,
-          });
+          const page = await fetchPage(currentUrl, { rateLimiter, timeoutMs, renderMode });
           const $ = cheerio.load(page.html);
           $('a[href^="http"]').each((_, el) => {
-            const href = $(el).attr('href');
-            const parsed = normalizeAndValidateUrl(href);
-            if (parsed.valid && parsed.normalizedUrl) {
+            const parsed = normalizeAndValidateUrl($(el).attr('href'));
+            if (parsed.valid && parsed.normalizedUrl && !isLikelyAggregator(parsed.normalizedUrl)) {
               const d = extractRootDomain(parsed.normalizedUrl);
-              if (!isLikelyAggregator(parsed.normalizedUrl) && !seenDomains.has(d)) {
+              if (!seenDomains.has(d)) {
                 seenDomains.add(d);
                 targets.push(new URL(parsed.normalizedUrl).origin);
               }
@@ -272,11 +237,10 @@ export async function discoverFromSeedUrls(seedUrls, options = {}) {
               .first()
               .attr('href');
 
-          if (nextHref && targets.length < maxCompanies) {
-            currentUrl = new URL(nextHref, currentUrl).toString();
-          } else {
-            currentUrl = null;
-          }
+          currentUrl =
+            nextHref && targets.length < maxCompanies
+              ? new URL(nextHref, currentUrl).toString()
+              : null;
         } catch (err) {
           errors.push({
             url: currentUrl,
@@ -302,9 +266,6 @@ export async function discoverFromSeedUrls(seedUrls, options = {}) {
   };
 }
 
-/**
- * Discovers relevant internal company pages (About, Contact, Products, Tech, Blog, Sitemap).
- */
 export async function discoverInternalPages(baseUrl, homepageHtml, options = {}) {
   const { maxInternalPages = 4, rateLimiter, timeoutMs = 10000 } = options;
   if (maxInternalPages <= 0) return [];
@@ -322,15 +283,14 @@ export async function discoverInternalPages(baseUrl, homepageHtml, options = {})
   const scoreCandidate = (candidateUrl, linkText = '') => {
     try {
       const u = new URL(candidateUrl, baseUrl);
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
-      if (extractRootDomain(u.toString()) !== baseRoot) return;
+      if ((u.protocol !== 'http:' && u.protocol !== 'https:') || extractRootDomain(u.toString()) !== baseRoot) {
+        return;
+      }
       u.hash = '';
       u.search = '';
       const clean = u.toString();
       if (clean === baseUrl || clean === `${baseParsed.origin}/`) return;
-      if (/\.(pdf|png|jpg|jpeg|gif|svg|webp|zip|css|js|xml|ico)$/i.test(u.pathname)) {
-        return;
-      }
+      if (/\.(pdf|png|jpg|jpeg|gif|svg|webp|zip|css|js|xml|ico)$/i.test(u.pathname)) return;
 
       const pathLower = `${u.pathname} ${linkText}`.toLowerCase();
       let score = 0;
@@ -340,12 +300,10 @@ export async function discoverInternalPages(baseUrl, homepageHtml, options = {})
       if (pathLower.includes('contact')) score += 5;
       if (pathLower.includes('about')) score += 4;
       if (pathLower.includes('product') || pathLower.includes('service')) score += 3;
-      if (score > 0) {
-        const existing = scoredUrls.get(clean) ?? 0;
-        if (score > existing) scoredUrls.set(clean, score);
+      if (score > 0 && score > (scoredUrls.get(clean) ?? 0)) {
+        scoredUrls.set(clean, score);
       }
     } catch {
-      // Ignore malformed hrefs
     }
   };
 
@@ -356,26 +314,22 @@ export async function discoverInternalPages(baseUrl, homepageHtml, options = {})
     });
   }
 
-  // Optionally probe sitemap.xml when homepage links were sparse
   if (scoredUrls.size < maxInternalPages) {
     try {
-      const sitemapUrl = `${baseParsed.origin}/sitemap.xml`;
-      const res = await fetchStaticPage(sitemapUrl, {
+      const res = await fetchStaticPage(`${baseParsed.origin}/sitemap.xml`, {
         rateLimiter,
         timeoutMs: Math.min(5000, timeoutMs),
         retries: 0,
       });
       if (res.statusCode >= 200 && res.statusCode < 300 && res.html.includes('<loc>')) {
-        const locMatches = res.html.matchAll(/<loc>(.*?)<\/loc>/gi);
         let checked = 0;
-        for (const match of locMatches) {
+        for (const match of res.html.matchAll(/<loc>(.*?)<\/loc>/gi)) {
           scoreCandidate(match[1].trim(), '');
           checked += 1;
           if (checked >= 100) break;
         }
       }
     } catch {
-      // Sitemap is optional
     }
   }
 

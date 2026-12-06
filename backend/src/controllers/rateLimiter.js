@@ -10,9 +10,6 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Domain-aware rate limiter with human-like delay jitter, User-Agent rotation, and proxy rotation.
- */
 export class RateLimiter {
   constructor(baseDelayMs = 800, proxies = []) {
     this.baseDelayMs = Math.max(0, Number(baseDelayMs) || 0);
@@ -30,7 +27,6 @@ export class RateLimiter {
     try {
       domain = new URL(url).hostname.toLowerCase();
     } catch {
-      // Fallback to global delay bucket
     }
 
     const now = Date.now();

@@ -10,6 +10,13 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
+export function parseListText(text: string): string[] {
+  return text
+    .split(/[\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {

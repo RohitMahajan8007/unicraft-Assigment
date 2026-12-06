@@ -76,7 +76,6 @@ export function JobMonitor({ job, onCancel }: JobMonitorProps) {
         )}
       </div>
 
-      {/* Progress Bar */}
       <div className="mt-4">
         <div className="mb-1.5 flex items-center justify-between text-xs text-slate-400">
           <span>
@@ -98,7 +97,6 @@ export function JobMonitor({ job, onCancel }: JobMonitorProps) {
         </div>
       </div>
 
-      {/* Summary Stats */}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
           <div className="text-[11px] text-slate-400">Succeeded</div>
@@ -128,7 +126,6 @@ export function JobMonitor({ job, onCancel }: JobMonitorProps) {
         </div>
       </div>
 
-      {/* Live Logs & Errors Tabs */}
       <div className="mt-4">
         <div className="mb-2 flex items-center gap-2">
           <button

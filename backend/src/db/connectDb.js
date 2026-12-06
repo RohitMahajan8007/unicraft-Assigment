@@ -6,10 +6,6 @@ export function isMongoConnected() {
   return mongoConnected && mongoose.connection.readyState === 1;
 }
 
-/**
- * Connects to MongoDB if MONGO_URI is provided and reachable.
- * Gracefully falls back to local JSON persistence when MongoDB is offline.
- */
 export async function connectDb(uri = process.env.MONGO_URI) {
   if (!uri) {
     mongoConnected = false;

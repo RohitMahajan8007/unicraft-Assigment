@@ -6,7 +6,6 @@
   }
 }
 
-/* Custom subtle scrollbars for log console and modals */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

@@ -16,9 +16,6 @@ import {
 import { companiesToCsv, companiesToJson } from './src/controllers/exporter.js';
 import { RateLimiter } from './src/controllers/rateLimiter.js';
 
-/**
- * Invokes the Express 5 app in-process without opening a TCP port.
- */
 function invokeExpress(method, url, body) {
   return new Promise((resolve, reject) => {
     const req = new EventEmitter();
@@ -63,7 +60,6 @@ function invokeExpress(method, url, body) {
         try {
           parsed = JSON.parse(payload);
         } catch {
-          // Keep raw string
         }
       }
       resolve({ status: statusCode, body: parsed, headers });
@@ -195,7 +191,7 @@ describe('Multi-Level Extraction Engine', () => {
   it('extracts Level 3 Advanced fields (tech stack, projects, competitors, positioning)', async () => {
     const l2 = extractLevel2(SAMPLE_PAGES);
     const l3 = await extractLevel3(SAMPLE_PAGES, l2, false);
-    const techNames = l3.techStack ? l3.techStack : l3.technical.techStack.map((t) => t.name);
+    const techNames = l3.technical.techStack.map((t) => t.name);
     expect(techNames).toEqual(
       expect.arrayContaining(['Next.js', 'Stripe', 'Google Analytics', 'Cloudflare', 'Node.js / Express']),
     );

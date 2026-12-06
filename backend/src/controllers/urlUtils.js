@@ -6,16 +6,14 @@ function isPrivateIpv4(hostname) {
     return false;
   }
   const [a, b] = parts;
-  if (a === 10) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 169 && b === 254) return true;
-  return false;
+  return (
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  );
 }
 
-/**
- * Validates and normalizes a raw URL string for HTTP/HTTPS scraping.
- */
 export function normalizeAndValidateUrl(rawInput) {
   const trimmed = String(rawInput ?? '').trim();
   if (!trimmed) {
@@ -61,9 +59,6 @@ export function normalizeAndValidateUrl(rawInput) {
   }
 }
 
-/**
- * Checks URL format and live HTTP reachability (HEAD with GET fallback).
- */
 export async function checkUrlReachability(rawUrl, timeoutMs = 8000) {
   const parsed = normalizeAndValidateUrl(rawUrl);
   if (!parsed.valid || !parsed.normalizedUrl) {

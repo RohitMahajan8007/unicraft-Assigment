@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
 import cron from 'node-cron';
 import { storage } from '../db/storage.js';
-import { normalizeScraperConfig, startScrapeJob } from './jobController.js';
+import {
+  normalizeScraperConfig,
+  startScrapeJob,
+  validateScraperConfig,
+} from './jobController.js';
 
 const activeTasks = new Map();
 
@@ -13,25 +17,26 @@ function stopTask(id) {
   }
 }
 
+async function runAndRecordSchedule(schedule, prefix) {
+  const job = await startScrapeJob(schedule.config, {
+    name: `[${prefix}] ${schedule.name}`,
+    scheduleId: schedule.id,
+  });
+  schedule.lastRunAt = new Date().toISOString();
+  schedule.lastJobId = job.id;
+  await storage.saveSchedule(schedule);
+  return job;
+}
+
 function armSchedule(schedule) {
   stopTask(schedule.id);
-  if (!schedule.enabled || !cron.validate(schedule.cronExpression)) {
-    return;
-  }
+  if (!schedule.enabled || !cron.validate(schedule.cronExpression)) return;
 
   const task = cron.schedule(schedule.cronExpression, async () => {
     try {
       const latest = await storage.getSchedule(schedule.id);
       if (!latest || !latest.enabled) return;
-
-      const job = await startScrapeJob(latest.config, {
-        name: `[Scheduled] ${latest.name}`,
-        scheduleId: latest.id,
-      });
-
-      latest.lastRunAt = new Date().toISOString();
-      latest.lastJobId = job.id;
-      await storage.saveSchedule(latest);
+      await runAndRecordSchedule(latest, 'Scheduled');
     } catch (err) {
       console.error(`[Scheduler] Failed running schedule ${schedule.id}:`, err);
     }
@@ -43,9 +48,7 @@ function armSchedule(schedule) {
 export async function restoreSchedules() {
   const schedules = await storage.listSchedules();
   for (const s of schedules) {
-    if (s.enabled) {
-      armSchedule(s);
-    }
+    if (s.enabled) armSchedule(s);
   }
   return schedules.length;
 }
@@ -67,11 +70,9 @@ export async function createScheduleHandler(req, res) {
   }
 
   const normalizedConfig = normalizeScraperConfig(config || {});
-  if (normalizedConfig.inputType === 'query' && !normalizedConfig.query) {
-    return res.status(400).json({ error: 'Search query is required in schedule config.' });
-  }
-  if (normalizedConfig.inputType === 'urls' && normalizedConfig.seedUrls.length === 0) {
-    return res.status(400).json({ error: 'Seed URLs are required in schedule config.' });
+  const validationError = validateScraperConfig(normalizedConfig);
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
   }
 
   const schedule = {
@@ -90,9 +91,7 @@ export async function createScheduleHandler(req, res) {
 
 export async function toggleScheduleHandler(req, res) {
   const schedule = await storage.getSchedule(req.params.id);
-  if (!schedule) {
-    return res.status(404).json({ error: 'Schedule not found' });
-  }
+  if (!schedule) return res.status(404).json({ error: 'Schedule not found' });
 
   schedule.enabled = !schedule.enabled;
   await storage.saveSchedule(schedule);
@@ -102,26 +101,15 @@ export async function toggleScheduleHandler(req, res) {
 
 export async function triggerScheduleHandler(req, res) {
   const schedule = await storage.getSchedule(req.params.id);
-  if (!schedule) {
-    return res.status(404).json({ error: 'Schedule not found' });
-  }
+  if (!schedule) return res.status(404).json({ error: 'Schedule not found' });
 
-  const job = await startScrapeJob(schedule.config, {
-    name: `[Manual Trigger] ${schedule.name}`,
-    scheduleId: schedule.id,
-  });
-
-  schedule.lastRunAt = new Date().toISOString();
-  schedule.lastJobId = job.id;
-  await storage.saveSchedule(schedule);
+  const job = await runAndRecordSchedule(schedule, 'Manual Trigger');
   return res.status(201).json({ job, schedule });
 }
 
 export async function deleteScheduleHandler(req, res) {
   stopTask(req.params.id);
   const deleted = await storage.deleteSchedule(req.params.id);
-  if (!deleted) {
-    return res.status(404).json({ error: 'Schedule not found' });
-  }
+  if (!deleted) return res.status(404).json({ error: 'Schedule not found' });
   return res.json({ deleted: true });
 }
