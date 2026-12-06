@@ -1,0 +1,32 @@
+{
+  "level": 3,
+  "renderMode": "auto",
+  "maxCompanies": 10,
+  "maxInternalPages": 3,
+  "maxPaginationPages": 2,
+  "delayMs": 700,
+  "concurrency": 2,
+  "timeoutMs": 15000,
+  "enableEnrichment": true,
+  "customRules": [
+    {
+      "name": "heroHeadline",
+      "type": "css",
+      "pattern": "h1",
+      "attribute": "text",
+      "multiple": false
+    },
+    {
+      "name": "metaKeywords",
+      "type": "xpath",
+      "pattern": "//meta[@name='keywords']/@content",
+      "multiple": false
+    },
+    {
+      "name": "copyrightYear",
+      "type": "regex",
+      "pattern": "(?:©|Copyright)\\s*(20\\d{2})",
+      "multiple": false
+    }
+  ]
+}

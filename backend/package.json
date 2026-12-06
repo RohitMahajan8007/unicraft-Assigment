@@ -1,0 +1,29 @@
+{
+  "name": "unicraft-backend",
+  "version": "1.0.0",
+  "description": "Company Discovery & Multi-Level Web Scraping Tool Backend",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "cli": "node cli.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.8.10",
+    "cheerio": "^1.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.3.0",
+    "mongoose": "^9.13.2",
+    "node-cron": "^3.0.3",
+    "playwright-core": "^1.50.1",
+    "undici": "^7.3.0",
+    "xpath": "^0.0.34"
+  },
+  "devDependencies": {
+    "supertest": "^7.0.0",
+    "vitest": "^3.0.7"
+  }
+}

@@ -1,0 +1,272 @@
+[
+  {
+    "id": "0febed96-708d-4bf3-8838-eb1dffea5109",
+    "companyName": "Vercel Inc.",
+    "websiteUrl": "https://vercel.com/",
+    "domain": "vercel.com",
+    "contactInfo": {
+      "emails": [],
+      "phones": [],
+      "contactPageUrl": "https://vercel.com/contact/sales"
+    },
+    "metadata": {
+      "scrapedAt": "2026-12-06T07:50:57.912Z",
+      "renderMethod": "static",
+      "pagesCrawled": [
+        "https://vercel.com/",
+        "https://vercel.com/products/previews",
+        "https://vercel.com/products/observability"
+      ],
+      "responseTimeMs": 823,
+      "extractionLevel": 3,
+      "warnings": []
+    },
+    "extendedContact": {
+      "socialLinks": {
+        "github": "https://github.com/vercel",
+        "twitter": "https://x.com/vercel",
+        "linkedin": "https://linkedin.com/company/vercel",
+        "youtube": "https://youtube.com/@VercelHQ",
+        "instagram": "https://www.instagram.com/vercel/",
+        "facebook": "https://www.facebook.com/VercelHQ/"
+      },
+      "addresses": [
+        "440 N Barranca Ave #4133, Covina, CA, 91723, US"
+      ],
+      "locations": [
+        "Covina, US"
+      ]
+    },
+    "overview": {
+      "tagline": "Agentic Infrastructure",
+      "description": "The autonomous stack for every app and agent.",
+      "foundedYear": 2015,
+      "operationalStatus": "active",
+      "httpStatus": 200
+    },
+    "leadGen": {
+      "productsOrServices": [
+        "Build and deploy",
+        "Observability",
+        "Platforms",
+        "Partner Finder",
+        "Turborepo",
+        "Platform Engineers",
+        "AI SDK",
+        "AI Gateway",
+        "Sandbox",
+        "Passport",
+        "Connect",
+        "eve"
+      ],
+      "industry": "Cloud Computing & Infrastructure",
+      "industries": [
+        "Cloud Computing & Infrastructure",
+        "Artificial Intelligence & ML",
+        "Cybersecurity",
+        "SaaS & Enterprise Software",
+        "E-Commerce & Retail Tech",
+        "Developer Tools",
+        "Marketing & AdTech"
+      ]
+    },
+    "technical": {
+      "techStack": [
+        {
+          "name": "Vercel",
+          "category": "Infrastructure",
+          "confidence": "high",
+          "evidence": "HTTP header server: Vercel"
+        },
+        {
+          "name": "Next.js",
+          "category": "Frontend",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        },
+        {
+          "name": "Tailwind CSS",
+          "category": "Frontend",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        },
+        {
+          "name": "Contentful",
+          "category": "CMS",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        }
+      ],
+      "currentProjects": [
+        "Host platforms that serve every customer",
+        "Core Platform"
+      ],
+      "focusAreas": [
+        "AI & Automation",
+        "API Infrastructure",
+        "Developer Experience",
+        "Data Analytics",
+        "Enterprise Scalability",
+        "Open Source"
+      ]
+    },
+    "competitive": {
+      "competitors": [],
+      "marketPositioning": {
+        "segment": "Enterprise Market Leader",
+        "signals": [
+          "Enterprise-grade compliance & scale",
+          "Open-source ecosystem",
+          "Developer-first / API-centric",
+          "Market leader positioning"
+        ]
+      }
+    },
+    "customFields": {
+      "heroHeadline": "Agentic Infrastructure",
+      "metaKeywords": null,
+      "copyrightYear": null
+    }
+  },
+  {
+    "id": "5b404e5a-ff2a-480a-afe2-fd9c4189ca31",
+    "companyName": "Supabase",
+    "websiteUrl": "https://supabase.com/",
+    "domain": "supabase.com",
+    "contactInfo": {
+      "emails": [],
+      "phones": [],
+      "contactPageUrl": "https://supabase.com/contact/sales"
+    },
+    "metadata": {
+      "scrapedAt": "2026-12-06T07:51:01.427Z",
+      "renderMethod": "static",
+      "pagesCrawled": [
+        "https://supabase.com/",
+        "https://supabase.com/compute",
+        "https://supabase.com/solutions/innovation-teams"
+      ],
+      "responseTimeMs": 4503,
+      "extractionLevel": 3,
+      "warnings": []
+    },
+    "extendedContact": {
+      "socialLinks": {
+        "github": "https://github.com/supabase/supabase",
+        "twitter": "https://twitter.com/supabase",
+        "youtube": "https://youtube.com/c/supabase",
+        "instagram": "https://www.instagram.com/supabasecom",
+        "linkedin": "https://www.linkedin.com/company/supabase"
+      },
+      "addresses": [
+        "65 Chulia Street #38-02/03, OCBC Centre, Singapore, 049513, SG"
+      ],
+      "locations": [
+        "Singapore, SG"
+      ]
+    },
+    "overview": {
+      "tagline": "Build in a weekend Scale to millions",
+      "description": "Build production-grade applications with a Postgres database, Authentication, instant APIs, Realtime, Functions, Storage and Vector embeddings. Start for free.",
+      "operationalStatus": "active",
+      "httpStatus": 200
+    },
+    "leadGen": {
+      "productsOrServices": [
+        "Pricing Pricing Pricing",
+        "Docs Docs Docs",
+        "Blog Blog Blog",
+        "Hackathon Contestants",
+        "Startups",
+        "Agencies",
+        "Enterprise",
+        "Innovation Teams",
+        "Your AI Tools Already Choose Supabase",
+        "Why Enterprises Choose Supabase for AI Development",
+        "Real Results From Real Enterprises",
+        "eXp Realty"
+      ],
+      "industry": "Cloud Computing & Infrastructure",
+      "industries": [
+        "Cloud Computing & Infrastructure",
+        "Artificial Intelligence & ML",
+        "Cybersecurity",
+        "FinTech & Payments",
+        "SaaS & Enterprise Software",
+        "HealthTech & BioTech",
+        "Developer Tools"
+      ]
+    },
+    "technical": {
+      "techStack": [
+        {
+          "name": "Vercel",
+          "category": "Infrastructure",
+          "confidence": "high",
+          "evidence": "HTTP header server: Vercel"
+        },
+        {
+          "name": "Next.js",
+          "category": "Frontend",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        },
+        {
+          "name": "Tailwind CSS",
+          "category": "Frontend",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        },
+        {
+          "name": "TypeScript",
+          "category": "Frontend",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        },
+        {
+          "name": "GraphQL",
+          "category": "Backend",
+          "confidence": "medium",
+          "evidence": "Detected in HTML markup / script references"
+        }
+      ],
+      "currentProjects": [
+        "Kickstart your next project with production ready templates",
+        "Your AI Tools Already Choose Supabase",
+        "Why Enterprises Choose Supabase for AI Development",
+        "Real Results From Real Enterprises",
+        "eXp Realty",
+        "Accenture Innovation Labs",
+        "Supabase helps you build",
+        "Authentication",
+        "Role-Based Access Control",
+        "Edge Functions"
+      ],
+      "focusAreas": [
+        "AI & Automation",
+        "API Infrastructure",
+        "Developer Experience",
+        "Data Analytics",
+        "Enterprise Scalability",
+        "Open Source"
+      ]
+    },
+    "competitive": {
+      "competitors": [],
+      "marketPositioning": {
+        "segment": "Enterprise Market Leader",
+        "signals": [
+          "Enterprise-grade compliance & scale",
+          "Open-source ecosystem",
+          "Developer-first / API-centric",
+          "Market leader positioning"
+        ]
+      }
+    },
+    "customFields": {
+      "heroHeadline": "Build in a weekendScale to millions",
+      "metaKeywords": null,
+      "copyrightYear": null
+    }
+  }
+]
