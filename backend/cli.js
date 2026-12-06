@@ -1,9 +1,14 @@
 #!/usr/bin/env node
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { startScrapeJob } from './src/controllers/jobController.js';
 import { companiesToCsv, companiesToJson } from './src/controllers/exporter.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 function printHelp() {
   console.log(`

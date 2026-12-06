@@ -1,7 +1,13 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import app from './src/app.js';
 import { connectDb } from './src/db/connectDb.js';
 import { restoreSchedules } from './src/controllers/scheduleController.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 const PORT = Number(process.env.PORT) || 5000;
 
